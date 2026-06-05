@@ -4,56 +4,128 @@ import com.opencsv.bean.CsvToBean;
 import com.opencsv.bean.CsvToBeanBuilder;
 import dao.CSVStateCensus;
 import exception.CensusAnalyserException;
-
-import java.io.FileNotFoundException;
-import java.io.FileReader;
-import java.util.Iterator;
+import java.io.Reader;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.List;
 
 public class StateCensusAnalyser {
-    public int loadCensusData(String csvFilePath)
-        throws CensusAnalyserException
 
-    {
+    // UC1
+
+    public int loadCensusData(String csvFilePath)
+            throws CensusAnalyserException {
+
+        return loadCSVData(
+                CSVStateCensus.class,
+                csvFilePath
+        );
+    }
+
+    // Generic Method for UC1 & UC2
+
+    public <E> int loadCSVData(
+            Class<E> csvClass,
+            String csvFilePath)
+            throws CensusAnalyserException {
+
         try {
 
             if (!csvFilePath.endsWith(".csv")) {
 
                 throw new CensusAnalyserException(
-
                         "Invalid File Type",
-
-                        CensusAnalyserException
-                                .ExceptionType
-                                .INVALID_FILE_TYPE
+                        CensusAnalyserException.ExceptionType.INVALID_FILE_TYPE
                 );
             }
 
-            FileReader reader =
-                    new FileReader(csvFilePath);
+            List<String> lines =
+                    Files.readAllLines(
+                            Paths.get(csvFilePath)
+                    );
 
-            CsvToBean<CSVStateCensus> csvToBean =
+            String header =
+                    lines.get(0);
 
-                    new CsvToBeanBuilder<CSVStateCensus>(reader)
-                            .withType(CSVStateCensus.class)
+            // Delimiter Validation
+
+            if (header.contains(";")) {
+
+                throw new CensusAnalyserException(
+                        "Incorrect Delimiter",
+                        CensusAnalyserException.ExceptionType.INCORRECT_DELIMITER
+                );
+            }
+
+            // Header Validation for Census File
+
+            if (csvClass == CSVStateCensus.class) {
+
+                String expectedHeader =
+                        "State,Population,AreaInSqKm,DensityPerSqKm";
+
+                if (!header.equals(expectedHeader)) {
+
+                    throw new CensusAnalyserException(
+                            "Incorrect Header",
+                            CensusAnalyserException.ExceptionType.INCORRECT_HEADER
+                    );
+                }
+            }
+
+            // Header Validation for State Code File
+
+            if (csvClass.getSimpleName().equals("CSVStateCode")) {
+
+                String expectedHeader =
+                        "SrNo,State Name,TIN,StateCode";
+
+                if (!header.equals(expectedHeader)) {
+
+                    throw new CensusAnalyserException(
+                            "Incorrect Header",
+                            CensusAnalyserException.ExceptionType.INCORRECT_HEADER
+                    );
+                }
+            }
+
+            Reader reader =
+                    Files.newBufferedReader(
+                            Paths.get(csvFilePath)
+                    );
+
+            CsvToBean<E> csvToBean =
+                    new CsvToBeanBuilder<E>(reader)
+                            .withType(csvClass)
+                            .withIgnoreLeadingWhiteSpace(true)
                             .build();
 
-            List<CSVStateCensus> censusList =
+            List<E> records =
                     csvToBean.parse();
 
-            return censusList.size();
+            return records.size();
+
         }
-        catch (FileNotFoundException e) {
+
+        catch (java.nio.file.NoSuchFileException e) {
 
             throw new CensusAnalyserException(
-
                     "File Not Found",
-
-                    CensusAnalyserException
-                            .ExceptionType
-                            .NO_SUCH_FILE
+                    CensusAnalyserException.ExceptionType.NO_SUCH_FILE
             );
         }
 
+        catch (CensusAnalyserException e) {
+
+            throw e;
+        }
+
+        catch (Exception e) {
+
+            throw new CensusAnalyserException(
+                    e.getMessage(),
+                    CensusAnalyserException.ExceptionType.CENSUS_FILE_PROBLEM
+            );
+        }
     }
 }
